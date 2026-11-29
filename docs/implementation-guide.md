@@ -161,6 +161,8 @@ const LABELS = Object.keys(ROUTES)
 
 この対応は、`docs/intent.md` の表をもとに、claude.dev の記事「Which Claude model should you build with?」（2026-11-09）に合わせて見直しています（0.4.0）。既定は Opus、仕様が明確な作業は Sonnet、最も難しい作業は Fable です。Opus は high より上げず（xhigh は使わない）、先に Fable を使います。Fable は、最難関の `design-hardest` と `implement-complex`、およびプロンプトに「Fable で」と書いたとき（4.2 の②）に使います。
 
+`/model-router-plan pro` でプランを Pro にすると、Fable の 2 つのラベルを opus / high に置き換えます（`PRO_ROUTE`、0.6.0）。プランは `$.store` の `plan` に保存し、毎ターン読みます（未設定や読めないときは max）。「Fable で」の明示は、Pro でも Fable にします。
+
 ### 4.2 判定の優先順位（`prompt.submit`）
 
 ```ts

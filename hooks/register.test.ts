@@ -54,6 +54,10 @@ function setup(on: any, reply: () => Reply, messages: () => Msg[] | Error = () =
     if (m instanceof Error) throw m
     return { value: m.map(x => ({ ...x, toolUses: [] })) }
   })
+  // $.store の差し替え（メモリ上の Map）。/model-router-plan で保存したプランを読むのに使う。
+  const store = new Map<string, unknown>()
+  on('store.get', (_: unknown, e: { key: string }) => ({ value: store.get(e.key) }))
+  on('store.set', (_: unknown, e: { key: string; value: unknown }) => { store.set(e.key, e.value); return { value: undefined } })
   // 添え書き（context）を記録する。register.ts が next に渡した値が、ここに届く。
   on('prompt.submit', (_: unknown, e: { text: string; context?: readonly string[] }) => {
     seen.context = e.context ?? []
@@ -309,4 +313,43 @@ test('a failed messages read still classifies the request', async ($, on) => {
   await step($)
   expect(seen.classified).toBe(1)
   expect(seen.model).toBe('opus')
+})
+
+// ---- 5. 契約しているプラン（/model-router-plan） ----
+
+const plan = ($: any, args: string) => $.command.run({ command: 'model-router-plan', args })
+
+// pro では、Fable のラベル（design-hardest、implement-complex）を opus / high に置き換える。
+test('on pro, the hardest labels route to opus high instead of fable', async ($, on) => {
+  let label = 'design-hardest'
+  const seen = setup(on, () => label)
+  await plan($, 'pro')
+  for (const l of ['design-hardest', 'implement-complex']) {
+    label = l
+    await $.prompt.submit({ text: '何かして' })
+    await step($)
+    expect(seen.model).toBe('opus')
+    expect(seen.effort).toBe('high')
+  }
+})
+
+// pro でも、「Fable で」と書いたら Fable にする（自動で選ばないだけ）。
+test('on pro, an explicit fable still uses fable', async ($, on) => {
+  const seen = setup(on, () => 'implement-simple')
+  await plan($, 'pro')
+  await $.prompt.submit({ text: 'Fable で、構成案を考えて' })
+  await step($)
+  expect(seen.model).toBe('fable')
+})
+
+// max に戻すと、また Fable を選ぶ。知らないプランは保存しない。
+test('max restores fable and an unknown plan is rejected', async ($, on) => {
+  const seen = setup(on, () => 'design-hardest')
+  await plan($, 'pro')
+  expect((await plan($, 'team')).text).toContain('pro / max')
+  expect((await plan($, '')).text).toContain('pro')
+  await plan($, 'MAX')
+  await $.prompt.submit({ text: '何かして' })
+  await step($)
+  expect(seen.model).toBe('fable')
 })

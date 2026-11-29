@@ -27,6 +27,7 @@ claude --plugin-dir <このリポジトリ>
 - 基準は [Which Claude model should you build with?](https://claude.dev/blog/which-claude-model-should-you-build-with/) に沿っています。既定は Opus、仕様が明確な作業は Sonnet、最も難しい作業は Fable です。Opus は high より上げず、先に Fable を使います。
 - 判定結果は、ステータス行に `このターン: Opus / high（画面のモデル表示とは別）` の形で出ます。画面のモデル表示は、セッションに設定されたモデルのままです。
 - 「Fable で」「opus を使って」のようにモデルを書けば、分類より優先されます（effort は high）。**Fable は、この書き方をしたときと、分類が最難関（design-hardest、implement-complex）のときに使います。**
+- `/model-router-plan pro` で、契約しているプランを Pro にすると、**Fable を自動では選ばず**、最難関の 2 つも opus / high にします（「Fable で」と書いたときは Fable を使います）。`/model-router-plan max` で元に戻ります。引数なしで今の設定を表示します。未設定は max です。設定はセッションをまたいで残ります。
 - 「続けて」「そこを直して」のような短い続きは、Haiku が直前の会話を見て、同じ作業として分類します。
 - 分類に失敗したときは、切り替えずにセッションのモデルで続けます。
 - subagent の作業には手を出しません。

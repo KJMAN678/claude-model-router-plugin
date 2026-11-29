@@ -32,6 +32,15 @@ const ROUTES: Record<string, Route | null> = {
   'review-deep': { model: 'opus', effort: 'high' },
   'chat-or-question': { model: 'sonnet', effort: 'medium' },
 }
+// 契約しているプラン。Pro では Fable を自動で選ばず、Fable のラベルを PRO_ROUTE に置き換える。
+// 「Fable で」と書いたとき（EXPLICIT）は、プランにかかわらず Fable にする。
+// 未設定は max（従来どおり）。/model-router-plan で $.store の PLAN_KEY に保存する。
+const PLANS = ['pro', 'max'] as const
+const PLAN_KEY = 'plan'
+const PLAN_COMMAND = 'model-router-plan'
+// Opus を high より上げない基準（xhigh は使わない）に合わせて、high にとどめる。
+const PRO_ROUTE: Route = { model: 'opus', effort: 'high' }
+
 // Haiku に選ばせるラベルの一覧（ROUTES のキー）。返事の照合にも使う。
 const LABELS = Object.keys(ROUTES)
 
@@ -182,7 +191,16 @@ export const register: Register = on => {
   // 削減額を見るスラッシュコマンドを登録する。
   on('session.start', async ($, e, next) => {
     await $.command.register({ name: SAVINGS_COMMAND, description: '基準のモデルだけで動かした場合との料金の差を表示する', argumentHint: '[opus|sonnet|fable|haiku]' })
+    await $.command.register({ name: PLAN_COMMAND, description: '契約しているプランを設定する（pro では Fable を自動で選ばない）', argumentHint: '[pro|max]' })
     return next(e)
+  })
+  // 引数なしは今の設定を表示、pro / max は保存、それ以外は使い方を返す。
+  on('command.run', { command: PLAN_COMMAND }, async ($, e) => {
+    const arg = e.args.trim().toLowerCase()
+    if (arg === '') return { text: `今のプラン: ${(await $.store.get(PLAN_KEY)) ?? 'max'}（未設定は max）` }
+    if (!(PLANS as readonly string[]).includes(arg)) return { text: `プランは ${PLANS.join(' / ')} から選ぶ。` }
+    await $.store.set(PLAN_KEY, arg)
+    return { text: arg === 'pro' ? 'プランを pro にした。Fable は自動で選ばない（「Fable で」と書いたときは使う）。' : 'プランを max にした。' }
   })
   on('command.run', { command: SAVINGS_COMMAND }, async ($, e) => {
     const total = (await $.store.get(SAVINGS_KEY) as Ledger | undefined) ?? emptyLedger()
@@ -218,6 +236,8 @@ export const register: Register = on => {
         // 答えが返らなかった（API エラーなど）ときと、ラベルが見つからないときは、どちらも null（切り替えない）。
         const label = r.isAnswered ? parseLabel(r.text) : undefined
         pick = label === undefined ? null : (ROUTES[label] ?? null)
+        // 読めなければ max として扱う（プランの読み込みの失敗で、切り替えを止めない）。
+        if (pick?.model === 'fable' && await $.store.get(PLAN_KEY).catch(() => undefined) === 'pro') pick = PRO_ROUTE
       } catch {
         pick = null // 分類に失敗したら、切り替えずにセッションのモデルで続ける。
       }
